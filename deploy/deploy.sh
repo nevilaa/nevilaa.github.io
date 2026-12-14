@@ -8,7 +8,12 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 SERVER="ubuntu@82.157.208.201"
-SSH_KEY="${SSH_KEY:-$HOME/.ssh/yaosihang.pem}"
+if [ -z "${SSH_KEY:-}" ]; then
+  for candidate in "$HOME/.ssh/yaosihang.pem" "$HOME/Downloads/yaosihang.pem" "$HOME/.ssh/hindsight_tencent.pem"; do
+    if [ -f "$candidate" ]; then SSH_KEY="$candidate"; break; fi
+  done
+fi
+SSH_KEY="${SSH_KEY:?no SSH key found; set SSH_KEY=/path/to/key.pem}"
 WEB_ROOT="/var/www/shresearch.cn"
 RELEASE_ROOT="$WEB_ROOT/releases"
 CURRENT_LINK="$WEB_ROOT/current"
@@ -118,6 +123,12 @@ set -euo pipefail
 release_path="$1"
 current_link="$2"
 config=/etc/nginx/sites-available/shresearch.cn
+enabled=/etc/nginx/sites-enabled/shresearch.cn
+# nginx only reads sites-enabled; it must be a symlink to $config, or this install has no effect.
+if [ "$(readlink "$enabled" || true)" != "$config" ]; then
+  echo "ERROR: $enabled is not a symlink to $config; fix the server before deploying." >&2
+  exit 1
+fi
 backup="${config}.pre-atomic-deploy"
 sudo cp "$config" "$backup"
 sudo install -m 0644 /tmp/nginx-shresearch.cn.conf "$config"
